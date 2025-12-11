@@ -1,0 +1,49 @@
+// 常用中间件示例：日志、参数/JSON 验证
+package zdem
+
+import (
+	"fmt"
+	"net/http"
+	"time"
+)
+
+// Logger 记录请求方法、路径、响应状态与耗时
+func Logger() HandlerFunc {
+	return func(c *Context) {
+		start := time.Now()
+		c.Next()
+		cost := time.Since(start)
+		fmt.Printf("%s %s %d %s\n", c.Method, c.Path, c.StatusCode, cost)
+	}
+}
+
+// RequireQueryParams 校验必须的查询参数
+func RequireQueryParams(params ...string) HandlerFunc {
+	return func(c *Context) {
+		for _, p := range params {
+			if c.Query(p) == "" {
+				c.Json(http.StatusBadRequest, H{"error": "missing query param", "param": p})
+				return
+			}
+		}
+		c.Next()
+	}
+}
+
+// RequireJSONFields 校验 JSON 请求体中必须的字段
+func RequireJSONFields(fields ...string) HandlerFunc {
+	return func(c *Context) {
+		m, err := c.JSONMap()
+		if err != nil {
+			c.Json(http.StatusBadRequest, H{"error": "invalid json"})
+			return
+		}
+		for _, f := range fields {
+			if _, ok := m[f]; !ok {
+				c.Json(http.StatusBadRequest, H{"error": "missing json field", "field": f})
+				return
+			}
+		}
+		c.Next()
+	}
+}
