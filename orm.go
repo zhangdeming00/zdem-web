@@ -79,7 +79,11 @@ func (s *Session) Get(dest ...interface{}) error {
 	// 预先建立字段映射：db_column -> field_value
 	for i := 0; i < destValue.NumField(); i++ {
 		field := destValue.Type().Field(i)
-		fieldName := toSnakeCase(field.Name)
+		// 优先使用 tag：`zdem:"column_name"`
+		fieldName := field.Tag.Get("zdem")
+		if fieldName == "" {
+			fieldName = toSnakeCase(field.Name)
+		}
 		fieldMap[fieldName] = destValue.Field(i)
 	}
 
@@ -151,7 +155,10 @@ func (s *Session) Find(dest ...interface{}) error {
 
 		for i := 0; i < baseVal.NumField(); i++ {
 			field := baseVal.Type().Field(i)
-			fieldName := toSnakeCase(field.Name)
+			fieldName := field.Tag.Get("zdem")
+			if fieldName == "" {
+				fieldName = toSnakeCase(field.Name)
+			}
 			fieldMap[fieldName] = baseVal.Field(i)
 		}
 
@@ -200,7 +207,11 @@ func (s *Session) Create() error {
 			}
 		}
 
-		cols = append(cols, toSnakeCase(field.Name))
+		columnName := field.Tag.Get("zdem")
+		if columnName == "" {
+			columnName = toSnakeCase(field.Name)
+		}
+		cols = append(cols, columnName)
 		vars = append(vars, "?")
 		args = append(args, val.Field(i).Interface())
 	}
@@ -255,7 +266,11 @@ func (s *Session) Update(data interface{}) error {
 			if field.Name == "Id" || field.Name == "ID" {
 				continue
 			}
-			sets = append(sets, fmt.Sprintf("%s = ?", toSnakeCase(field.Name)))
+			columnName := field.Tag.Get("zdem")
+			if columnName == "" {
+				columnName = toSnakeCase(field.Name)
+			}
+			sets = append(sets, fmt.Sprintf("%s = ?", columnName))
 			args = append(args, val.Field(i).Interface())
 		}
 	}
