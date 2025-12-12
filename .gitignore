@@ -1,0 +1,18 @@
+# Go build
+*.exe
+*.dll
+*.so
+*.test
+*.out
+
+# Logs & temp
+*.log
+*.tmp
+*.cache
+
+# IDE
+.idea/
+.vscode/
+
+# Vendor (if used)
+vendor/

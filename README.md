@@ -1,6 +1,6 @@
-# zdem — 轻量但完整的 Go Web 框架
+# zdem — 轻量 Go Web 框架（库模式）
 
-一个“麻雀虽小，五脏俱全”的 Web 框架，用最少的代码提供可用的路由、中间件、请求上下文、原生 SQL 数据库访问（MySQL），以及一个可运行的用户管理 CRUD 示例。
+一个“麻雀虽小，五脏俱全”的 Go Web 框架库：提供 Trie 路由、中间件链路、请求上下文、原生 SQL（MySQL）封装，适合用于快速开发你自己的 Web 项目。
 
 ## 特性
 - 基于 Trie 的路由匹配，支持 `:param` 与 `*splat`
@@ -10,38 +10,22 @@
 - 数据库使用 `database/sql`，原生 SQL 操作 MySQL
 - 内置一个完整的用户 CRUD 示例及前端页面
 
-## 快速开始
-- 1）准备 MySQL，并创建数据库（或交由程序自动创建表）：
-  ```sql
-  CREATE DATABASE IF NOT EXISTS zdem DEFAULT CHARACTER SET utf8mb4;
-  USE zdem;
-  CREATE TABLE IF NOT EXISTS users (
-    id BIGINT PRIMARY KEY AUTO_INCREMENT,
-    name VARCHAR(255) NOT NULL,
-    email VARCHAR(255) NOT NULL
-  );
-  ```
-- 2）设置 MySQL 连接串（可选）：
-  - 环境变量：`MYSQL_DSN="root:password@tcp(127.0.0.1:3306)/zdem?parseTime=true&charset=utf8mb4&loc=Local"`
-  - 若不设置，`main.go` 中使用默认 DSN（可按需修改）
-- 3）启动：
-  ```bash
-  go run .
-  ```
-- 4）访问：
-  - 页面：`http://localhost:9111/`（用户管理 CRUD）
-  - API：`/api/users`（GET/POST/PUT/DELETE）
+## 安装
+- 设置 go 代理（推荐国内）：
+  - `go env -w GOPROXY=https://goproxy.cn,direct`
+- 安装（推荐指定版本标签）：
+  - `go get gitee.com/zhang-deming-666/zdem@v0.1.0`
+- 代码引入：
+  - `import "gitee.com/zhang-deming-666/zdem"`
 
 ## 目录结构
-- `zdem/` 框架源码
-  - `zdem/zdem.go` 框架核心（路由注册、HTTP 入口）
-  - `zdem/router.go` 路由器（Trie 匹配、参数解析）
-  - `zdem/trie.go` Trie 节点结构与插入/搜索
-  - `zdem/context.go` 请求上下文（读取/输出、中间件驱动）
-  - `zdem/middleware.go` 常用中间件示例（日志、验证）
-  - `zdem/db.go` 数据库封装（MySQL）
-- `public/index.html` 示例页面
-- `main.go` 示例应用（用户 CRUD 路由与初始化）
+- 框架源码（库模式，位于包根）：
+  - `zdem.go` 框架核心（路由注册、HTTP 入口、分组）
+  - `router.go` 路由器（Trie 匹配、参数解析）
+  - `trie.go` Trie 节点结构与插入/搜索
+  - `context.go` 请求上下文（读取/输出、中间件驱动）
+  - `middleware.go` 常用中间件示例（日志、验证）
+  - `db.go` 数据库封装（MySQL）
 
 ## 核心 API
 
@@ -93,36 +77,59 @@
   ```
 - DSN 示例：`user:pass@tcp(127.0.0.1:3306)/dbname?parseTime=true&charset=utf8mb4&loc=Local`（`zdem/db.go:18`）
 
-## 完整示例（用户 CRUD）
-- 初始化与路由：`main.go:11`
-- 页面：`GET /` 读取 `public/index.html`（`main.go:37`）
-- 列表：`GET /api/users`（`main.go:49`）
-- 新增：`POST /api/users`（`main.go:70`）
-- 更新：`PUT /api/users/:id`（`main.go:84`）
-- 删除：`DELETE /api/users/:id`（`main.go:99`）
-
-示例：
+## 最小使用示例
 ```go
-r.POST("/api/users", zdem.RequireJSONFields("name", "email"), func(c *zdem.Context) {
-    m, _ := c.JSONMap()
-    name := m["name"].(string)
-    email := m["email"].(string)
-    res, err := zdem.GlobalDB.Exec("INSERT INTO users(name, email) VALUES(?, ?)", name, email)
-    if err != nil { c.Json(http.StatusInternalServerError, zdem.H{"error": err.Error()}); return }
-    id, _ := res.LastInsertId()
-    c.Json(http.StatusOK, zdem.H{"id": id})
-})
+package main
+
+import (
+  "net/http"
+  "gitee.com/zhang-deming-666/zdem"
+)
+
+func main() {
+  r := zdem.New()
+  r.Use(zdem.Logger())
+
+  dsn := "user:pass@tcp(127.0.0.1:3306)/mydb?parseTime=true&charset=utf8mb4&loc=Local"
+  if err := zdem.InitMySQL(dsn); err != nil { panic(err) }
+
+  api := r.Group("/api")
+  users := api.Group("/users")
+
+  users.GET("/", func(c *zdem.Context) {
+    rows, err := zdem.GlobalDB.Query("SELECT id,name,email FROM users ORDER BY id DESC")
+    if err != nil { c.Json(500, zdem.H{"error": err.Error()}); return }
+    defer rows.Close()
+    var list []zdem.H
+    for rows.Next() {
+      var id int; var name, email string
+      if err := rows.Scan(&id,&name,&email); err != nil { c.Json(500, zdem.H{"error": err.Error()}); return }
+      list = append(list, zdem.H{"id": id, "name": name, "email": email})
+    }
+    c.Json(200, zdem.H{"data": list})
+  })
+
+  if err := r.Run(":9111"); err != nil { panic(err) }
+}
 ```
 
-## 静态页面（前端）
-- 入口：`public/index.html`（行 `1`）
-- 功能：新增、列表、行内更新、删除（直接调用上述接口）
-- 访问：`http://localhost:9111/`
+## 路由分组（类似 Spring Boot 模块化）
+- 定义位置：`zdem.go`
+- 用法：
+  ```go
+  api := r.Group("/api")
+  users := api.Group("/users")
+  users.GET("/", listUsers)
+  users.POST("/", zdem.RequireJSONFields("name","email"), createUser)
+  users.PUT("/:id", zdem.RequireJSONFields("name","email"), updateUser)
+  users.DELETE("/:id", deleteUser)
+  ```
 
 ## 常见问题
-- MySQL 连接失败：检查 `MYSQL_DSN`、网络连通、数据库权限，或在 `main.go:18` 调整默认 DSN
+- 安装失败：设置 `GOPROXY=https://goproxy.cn,direct`；确保仓库带版本标签（如 `v0.1.0`）
+- MySQL 连接失败：检查 DSN、账号权限、数据库是否存在、网络连通
 - JSON 解析报错：确保 `Content-Type: application/json`，并传入合法 JSON
-- 路由 404：确认方法与路径一致（示例：`PUT /api/users/:id` 与 `GET /api/users` 是不同路由）
+- 路由 404：确认方法与路径一致；分组后的路径是前缀叠加的结果
 
 ## 扩展建议
 - 错误恢复中间件（Recover）：捕获 panic 返回 500
