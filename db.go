@@ -38,6 +38,10 @@ func OpenMySQL(dsn string) (*DB, error) {
 	if err != nil {
 		return nil, err
 	}
+	// 验证连接是否可用
+	if err := db.Ping(); err != nil {
+		return nil, err
+	}
 	return &DB{sql: db}, nil
 }
 
