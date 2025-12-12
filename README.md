@@ -159,6 +159,36 @@ zdem.GlobalDB.Model(&User{}).Where("id = ?", 1).Delete()
 - `zdem.GlobalDB.Exec("INSERT ...")`
 - `zdem.GlobalDB.Query("SELECT ...")`
 
+### 5. 事务控制 (Transaction)
+zdem 支持手动管理事务，支持在事务中使用 ORM 或原生 SQL。
+
+```go
+// 1. 开启事务
+tx, err := zdem.GlobalDB.Begin()
+if err != nil {
+    return
+}
+// 建议：函数退出时回滚（Commit 后 Rollback 无效，是安全的）
+defer tx.Rollback()
+
+// 2. 在事务中执行操作
+// 注意：必须使用 tx.Model 而不是 zdem.GlobalDB.Model
+user := User{Name: "transaction_user"}
+if err := tx.Model(&user).Create(); err != nil {
+    return // 触发 defer Rollback
+}
+
+// 也可以在事务中执行原生 SQL
+if _, err := tx.Exec("UPDATE users SET name=? WHERE id=?", "new_name", 1); err != nil {
+    return
+}
+
+// 3. 提交事务
+if err := tx.Commit(); err != nil {
+    return
+}
+```
+
 
 ## 最小使用示例
 ```go
@@ -214,8 +244,46 @@ func main() {
 - JSON 解析报错：确保 `Content-Type: application/json`，并传入合法 JSON
 - 路由 404：确认方法与路径一致；分组后的路径是前缀叠加的结果
 
+## 调试模式 (Debug)
+为了方便开发调试，zdem 提供了详细的日志开关。
+
+### 开启方式
+**方式一：环境变量（推荐）**
+设置环境变量 `ZDEM_DEBUG=true`，框架启动时会自动读取并开启。
+```bash
+export ZDEM_DEBUG=true
+# Windows PowerShell
+$env:ZDEM_DEBUG="true"
+```
+
+**方式二：代码设置**
+在 `zdem.New()` 之前或之后调用：
+```go
+zdem.SetDebug(true)
+```
+
+### 开启后的效果
+开启 Debug 模式后，控制台将输出以下详细信息：
+
+1. **路由注册信息**：启动时打印所有注册的接口路径。
+   ```text
+   [ZDEM-DEBUG] Route Registered: GET /api/users/
+   [ZDEM-DEBUG] Route Registered: POST /api/users/
+   ```
+
+2. **请求参数日志**：接口被调用时，打印 Query、Form 或 JSON 参数。
+   ```text
+   [ZDEM-DEBUG] Request Params: map[name:[zhang] page:[1]]
+   [ZDEM-DEBUG] Request JSON: {"name": "zhang", "email": "z@example.com"}
+   ```
+
+3. **SQL 执行日志**：操作数据库时，打印执行的 SQL 语句及参数。
+   ```text
+   [ZDEM-ORM] SQL: SELECT * FROM users WHERE id = ? | Args: [1]
+   [ZDEM-ORM] SQL: INSERT INTO users (name, email) VALUES (?, ?) | Args: [zhang z@example.com]
+   ```
+
 ## 扩展建议
 - 错误恢复中间件（Recover）：捕获 panic 返回 500
 - CORS 中间件：允许跨域访问
-- 事务支持：为 `DB` 增加 `Begin/Commit/Rollback`
 - 配置文件：将 DSN 等配置抽离到环境或配置加载模块

@@ -9,17 +9,16 @@ import (
 
 // Session 负责链式调用构建 SQL
 type Session struct {
-	db        *DB
+	db        SQLExecutor
 	tableName string
 	whereSQL  strings.Builder
 	whereArgs []interface{}
 	dest      interface{} // 目标 struct 指针
 }
 
-// Model 初始化一个 Session，并根据结构体推断表名
-// 规则：User -> users, UserInfo -> user_infos
-func (d *DB) Model(value interface{}) *Session {
-	s := &Session{db: d}
+// NewSession 创建一个新的 Session
+func NewSession(db SQLExecutor, value interface{}) *Session {
+	s := &Session{db: db}
 	if value != nil {
 		s.dest = value
 		t := reflect.TypeOf(value)
@@ -31,6 +30,17 @@ func (d *DB) Model(value interface{}) *Session {
 		s.tableName = toSnakeCase(t.Name()) + "s"
 	}
 	return s
+}
+
+// Model 初始化一个 Session，并根据结构体推断表名
+// 规则：User -> users, UserInfo -> user_infos
+func (d *DB) Model(value interface{}) *Session {
+	return NewSession(d, value)
+}
+
+// Model (Tx) 初始化一个 Session，用于事务操作
+func (t *Tx) Model(value interface{}) *Session {
+	return NewSession(t, value)
 }
 
 // Where 添加查询条件
@@ -57,7 +67,10 @@ func (s *Session) Get(dest ...interface{}) error {
 		return errors.New("model or dest cannot be nil")
 	}
 
-	query := fmt.Sprintf("SELECT * FROM %s %s LIMIT 1", s.tableName, s.whereSQL.String())
+	query := "SELECT * FROM " + s.tableName + s.whereSQL.String()
+	if GlobalConfig.Debug {
+		fmt.Printf("[ZDEM-ORM] SQL: %s | Args: %v\n", query, s.whereArgs)
+	}
 	rows, err := s.db.Query(query, s.whereArgs...)
 	if err != nil {
 		return err
@@ -125,7 +138,10 @@ func (s *Session) Find(dest ...interface{}) error {
 		s.tableName = toSnakeCase(baseType.Name()) + "s"
 	}
 
-	query := fmt.Sprintf("SELECT * FROM %s %s", s.tableName, s.whereSQL.String())
+	query := "SELECT * FROM " + s.tableName + s.whereSQL.String()
+	if GlobalConfig.Debug {
+		fmt.Printf("[ZDEM-ORM] SQL: %s | Args: %v\n", query, s.whereArgs)
+	}
 	rows, err := s.db.Query(query, s.whereArgs...)
 	if err != nil {
 		return err
@@ -216,11 +232,10 @@ func (s *Session) Create() error {
 		args = append(args, val.Field(i).Interface())
 	}
 
-	sqlStr := fmt.Sprintf("INSERT INTO %s (%s) VALUES (%s)",
-		s.tableName,
-		strings.Join(cols, ","),
-		strings.Join(vars, ","))
-
+	sqlStr := fmt.Sprintf("INSERT INTO %s (%s) VALUES (%s)", s.tableName, strings.Join(cols, ", "), strings.Join(vars, ", "))
+	if GlobalConfig.Debug {
+		fmt.Printf("[ZDEM-ORM] SQL: %s | Args: %v\n", sqlStr, args)
+	}
 	res, err := s.db.Exec(sqlStr, args...)
 	if err != nil {
 		return err
@@ -277,14 +292,20 @@ func (s *Session) Update(data interface{}) error {
 
 	args = append(args, s.whereArgs...) // 追加 Where 参数
 
-	sqlStr := fmt.Sprintf("UPDATE %s SET %s %s", s.tableName, strings.Join(sets, ", "), s.whereSQL.String())
+	sqlStr := fmt.Sprintf("UPDATE %s SET %s%s", s.tableName, strings.Join(sets, ", "), s.whereSQL.String())
+	if GlobalConfig.Debug {
+		fmt.Printf("[ZDEM-ORM] SQL: %s | Args: %v\n", sqlStr, args)
+	}
 	_, err := s.db.Exec(sqlStr, args...)
 	return err
 }
 
 // Delete 删除数据
 func (s *Session) Delete() error {
-	sqlStr := fmt.Sprintf("DELETE FROM %s %s", s.tableName, s.whereSQL.String())
+	sqlStr := fmt.Sprintf("DELETE FROM %s%s", s.tableName, s.whereSQL.String())
+	if GlobalConfig.Debug {
+		fmt.Printf("[ZDEM-ORM] SQL: %s | Args: %v\n", sqlStr, s.whereArgs)
+	}
 	_, err := s.db.Exec(sqlStr, s.whereArgs...)
 	return err
 }
