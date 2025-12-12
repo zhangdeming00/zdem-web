@@ -1,14 +1,57 @@
-# zdem — 轻量 Go Web 框架（库模式）
+# ZDEM Web Framework
 
-一个“麻雀虽小，五脏俱全”的 Go Web 框架库：提供 Trie 路由、中间件链路、请求上下文、原生 SQL（MySQL）封装，适合用于快速开发你自己的 Web 项目。
+<p align="center">
+  <img src="https://img.shields.io/badge/Go-1.20+-00ADD8?style=flat-square&logo=go" alt="Go Version" />
+  <img src="https://img.shields.io/badge/License-MIT-green?style=flat-square" alt="License" />
+  <img src="https://img.shields.io/badge/ORM-Built--in-orange?style=flat-square" alt="ORM" />
+</p>
 
-## 特性
-- 基于 Trie 的路由匹配，支持 `:param` 与 `*splat`
-- 中间件链式执行（日志、请求前校验等）
-- 便捷的 `GET/POST/PUT/DELETE` 路由注册
-- `Context` 封装常见请求读取与响应输出（Query/Form/JSON）
-- 数据库使用 `database/sql`，原生 SQL 操作 MySQL
-- 内置一个完整的用户 CRUD 示例及前端页面
+> **麻雀虽小，五脏俱全。**  
+> 一个专为 Go 初学者和快速开发设计的轻量级全栈 Web 框架。
+
+**ZDEM** (Zhang Deming's Easy Model) 是一个现代化的 Go Web 框架，它不仅提供了高性能的 **Trie 路由**和灵活的**中间件**机制，还内置了轻量级的 **ORM** 和 **事务管理**。无需拼凑各种第三方库，引入一个包即可完成 Web 服务开发。
+
+---
+
+## ✨ 核心亮点
+
+- 🚀 **极速路由**: 基于 Radix Tree (Trie) 实现的动态路由，支持参数匹配 (`:id`) 和通配符 (`*path`)。
+- 🛠 **全栈工具**: 内置 Context 上下文、JSON 参数自动绑定、表单解析、日志记录。
+- 💾 **内置 ORM**: 告别繁琐的 SQL 拼接，支持链式调用 (`Where`, `Find`, `Create`)，支持 Struct 映射。
+- 🔄 **事务支持**: 完美支持数据库事务 (`Begin`, `Commit`, `Rollback`)，保障数据一致性。
+- 🔍 **调试友好**: 提供详细的 Debug 模式，路由、参数、SQL 执行一目了然。
+- 📝 **零门槛**: 代码结构清晰，核心源码注释详细，是学习 Go Web 框架实现的最佳范本。
+
+## 📦 快速开始
+
+### 1. 安装
+```bash
+go get gitee.com/zhang-deming-666/zdem
+```
+
+### 2. 5行代码启动服务
+```go
+package main
+import "gitee.com/zhang-deming-666/zdem"
+
+func main() {
+    r := zdem.New()
+    r.GET("/", func(c *zdem.Context) {
+        c.String(200, "Hello, ZDEM!")
+    })
+    r.Run(":8080")
+}
+```
+
+## 📚 功能导航
+- [安装与配置](#安装)
+- [路由与中间件](#核心-api)
+- [请求上下文 (Context)](#请求上下文-context)
+- [ORM 数据库操作](#数据库与-orm-重点)
+- [事务管理](#5-事务控制-transaction)
+- [调试模式](#调试模式-debug)
+
+---
 
 ## 安装
 - 设置 go 代理（推荐国内）：
