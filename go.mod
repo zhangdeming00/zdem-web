@@ -1,4 +1,4 @@
-module gitee.com/zhang-deming-666/zdem
+module gitee.com/zhang-deming-666/zdem-web
 
 go 1.25.3
 
