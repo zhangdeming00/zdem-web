@@ -59,23 +59,71 @@
   - JSON 响应：`c.Json(code, obj)`（`zdem/context.go:68`）
   - 驱动链路：`c.Next()`（`zdem/context.go:87`）
 
-### 数据库（MySQL）
-- 初始化全局连接：`zdem/db.go:28`
-  ```go
-  if err := zdem.InitMySQL(dsn); err != nil { panic(err) }
-  ```
-- 执行 SQL：`zdem/db.go:38`、`zdem/db.go:43`、`zdem/db.go:48`
-  ```go
-  // 写操作
-  res, err := zdem.GlobalDB.Exec("INSERT INTO users(name,email) VALUES(?,?)", name, email)
-  id, _ := res.LastInsertId()
+## 数据库与 ORM（重点）
+### 1. 链式调用
+ORM 支持 `dbs.Model(&struct).Where(...).Method()` 风格的链式调用。
+- 入口：`zdem.GlobalDB.Model(&user)`
+- 条件：`.Where("id = ?", 1).Where("name = ?", "zdm")`
+- 操作：`.Get()`, `.Find()`, `.Create()`, `.Update()`, `.Delete()`
 
-  // 读操作
-  rows, err := zdem.GlobalDB.Query("SELECT id,name,email FROM users")
-  defer rows.Close()
-  for rows.Next() { /* rows.Scan(&id,&name,&email) */ }
-  ```
-- DSN 示例：`user:pass@tcp(127.0.0.1:3306)/dbname?parseTime=true&charset=utf8mb4&loc=Local`（`zdem/db.go:18`）
+### 2. 定义结构体与映射
+- 默认映射：结构体名 `User` -> 表 `users`，字段 `UserName` -> 列 `user_name`（驼峰转蛇形）
+- 自定义映射：使用 `zdem` 标签指定列名
+```go
+type User struct {
+    Id    int64  `zdem:"id"`          // 映射到 id 列
+    Name  string `zdem:"user_name"`   // 映射到 user_name 列
+    Email string `zdem:"email_addr"`  // 映射到 email_addr 列
+}
+```
+
+### 3. CRUD 示例
+假设你有上述 `User` 结构体：
+
+**查询单个 (Get)**
+```go
+var user User
+// 自动推断表名为 users，自动将结果映射到 user 字段
+err := zdem.GlobalDB.Model(&user).Where("id = ?", 1).Get()
+if err != nil {
+    // 处理错误（如 record not found）
+}
+```
+
+**查询列表 (Find)**
+```go
+var users []User
+// 将所有 id > 0 的记录存入 users 切片
+err := zdem.GlobalDB.Model(&users).Where("id > ?", 0).Find()
+```
+
+**插入 (Create)**
+```go
+u := User{Name: "zhang", Email: "z@example.com"}
+// 自动插入数据，并将自增 ID 回填到 u.Id
+err := zdem.GlobalDB.Model(&u).Create()
+```
+
+**更新 (Update)**
+```go
+// 方式一：更新 Map（推荐，可只更新部分字段）
+zdem.GlobalDB.Model(&User{}).Where("id = ?", 1).Update(zdem.H{"user_name": "new_name"})
+
+// 方式二：更新 Struct（全量更新非空字段，除 ID 外）
+u.Name = "updated"
+zdem.GlobalDB.Model(&u).Where("id = ?", 1).Update(u)
+```
+
+**删除 (Delete)**
+```go
+zdem.GlobalDB.Model(&User{}).Where("id = ?", 1).Delete()
+```
+
+### 4. 原生 SQL（备用方案）
+如果 ORM 满足不了复杂需求，依然可以使用原生方法：
+- `zdem.GlobalDB.Exec("INSERT ...")`
+- `zdem.GlobalDB.Query("SELECT ...")`
+
 
 ## 最小使用示例
 ```go
