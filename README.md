@@ -59,6 +59,41 @@
   - JSON 响应：`c.Json(code, obj)`（`zdem/context.go:68`）
   - 驱动链路：`c.Next()`（`zdem/context.go:87`）
 
+### 参数读取示例
+**1. 读取 Query 参数**
+```go
+// GET /search?q=keyword&page=1
+q := c.Query("q")
+page := c.Query("page")
+```
+
+**2. 读取 Form 表单**
+```go
+// POST /login (application/x-www-form-urlencoded)
+user := c.PostForm("username")
+pass := c.PostForm("password")
+```
+
+**3. 读取 Path 路径参数**
+```go
+// 路由: /users/:id
+// 请求: /users/123
+id := c.Param("id") // "123"
+```
+
+**4. 读取 JSON 请求体**
+```go
+// 方式一：绑定到 Map
+m, _ := c.JSONMap()
+name := m["name"].(string)
+
+// 方式二：绑定到 Struct
+var u User
+if err := c.BindJSON(&u); err == nil {
+    // 使用 u.Name
+}
+```
+
 ## 数据库与 ORM（重点）
 ### 1. 链式调用
 ORM 支持 `dbs.Model(&struct).Where(...).Method()` 风格的链式调用。
