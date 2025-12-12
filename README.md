@@ -14,7 +14,7 @@
 - 设置 go 代理（推荐国内）：
   - `go env -w GOPROXY=https://goproxy.cn,direct`
 - 安装（推荐指定版本标签）：
-  - `go get gitee.com/zhang-deming-666/zdem@v0.1.0`
+  - `go get gitee.com/zhang-deming-666/zdem@v0.1.1`
 - 代码引入：
   - `import "gitee.com/zhang-deming-666/zdem"`
 
@@ -126,7 +126,7 @@ func main() {
   ```
 
 ## 常见问题
-- 安装失败：设置 `GOPROXY=https://goproxy.cn,direct`；确保仓库带版本标签（如 `v0.1.0`）
+- 安装失败：设置 `GOPROXY=https://goproxy.cn,direct`；确保仓库带版本标签（如 `v0.1.1`）
 - MySQL 连接失败：检查 DSN、账号权限、数据库是否存在、网络连通
 - JSON 解析报错：确保 `Content-Type: application/json`，并传入合法 JSON
 - 路由 404：确认方法与路径一致；分组后的路径是前缀叠加的结果
