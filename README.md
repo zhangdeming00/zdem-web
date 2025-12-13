@@ -233,6 +233,55 @@ if err := tx.Commit(); err != nil {
 ```
 
 
+### 6. 高级查询 (Advanced)
+zdem 支持更复杂的 SQL 查询场景，如连表查询、分页、排序等。
+
+```go
+type OrderList struct {
+    Id         int64  `db:"id"`
+    Name       string `db:"name"`        // 来自 course_user 表
+    PeriodName string `db:"period_name"` // 来自 period 表
+}
+
+// 1. 构建查询
+md := zdem.GlobalDB.Table("course_order") // 手动指定表名
+md.LeftJoin("course_user", "course_user", "course_order.cuser_id = course_user.id")
+md.LeftJoin("period", "period", "course_order.period_id = period.id")
+
+// 2. 选择需要的字段 (注意处理别名)
+md.Select("course_order.*, course_user.name as name, period.period_name as period_name")
+
+// 3. 动态添加条件
+if managerId > 0 {
+    md.And("course_order.audit_manager_id = ?", managerId)
+}
+if len(pin.Name) > 0 {
+    md.And("course_user.name like ?", "%"+pin.Name+"%")
+}
+
+// 4. 获取总数
+count, _ := md.Count()
+
+// 5. 执行分页查询
+rows, err := md.OrderBy("created_time desc").Page(pin.PageSize, pin.PageNo).ModelRows()
+if err != nil {
+    return
+}
+defer rows.Close()
+
+// 6. 扫描结果 (支持直接 Scan 到 Struct)
+list := make([]OrderList, 0)
+for rows.Next() {
+    var item OrderList
+    // 直接 Scan 进结构体，无需手动列出所有字段！
+    if err := rows.Scan(&item); err != nil {
+        return
+    }
+    list = append(list, item)
+}
+```
+
+
 ## 最小使用示例
 ```go
 package main

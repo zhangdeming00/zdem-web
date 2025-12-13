@@ -1,6 +1,7 @@
 package zdem
 
 import (
+	"database/sql"
 	"errors"
 	"fmt"
 	"reflect"
@@ -9,11 +10,16 @@ import (
 
 // Session 负责链式调用构建 SQL
 type Session struct {
-	db        SQLExecutor
-	tableName string
-	whereSQL  strings.Builder
-	whereArgs []interface{}
-	dest      interface{} // 目标 struct 指针
+	db         SQLExecutor
+	tableName  string
+	selectCols string
+	joinSQL    strings.Builder
+	whereSQL   strings.Builder
+	whereArgs  []interface{}
+	orderBySQL string
+	limit      int
+	offset     int
+	dest       interface{} // 目标 struct 指针
 }
 
 // NewSession 创建一个新的 Session
@@ -43,8 +49,48 @@ func (t *Tx) Model(value interface{}) *Session {
 	return NewSession(t, value)
 }
 
+// Table 设置表名
+func (d *DB) Table(tableName string) *Session {
+	s := NewSession(d, nil)
+	s.tableName = tableName
+	return s
+}
+
+// Table (Tx) 设置表名
+func (t *Tx) Table(tableName string) *Session {
+	s := NewSession(t, nil)
+	s.tableName = tableName
+	return s
+}
+
+// Table (Session) 覆盖表名
+func (s *Session) Table(tableName string) *Session {
+	s.tableName = tableName
+	return s
+}
+
+// Select 设置查询字段
+func (s *Session) Select(cols string) *Session {
+	s.selectCols = cols
+	return s
+}
+
+// LeftJoin 左连接
+func (s *Session) LeftJoin(table, alias, on string) *Session {
+	s.joinSQL.WriteString(fmt.Sprintf(" LEFT JOIN %s AS %s ON %s", table, alias, on))
+	return s
+}
+
 // Where 添加查询条件
 func (s *Session) Where(desc string, args ...interface{}) *Session {
+	desc = strings.TrimSpace(desc)
+	// 如果 desc 以 "and " 或 "or " 开头（不区分大小写），则移除
+	if len(desc) > 4 && strings.EqualFold(desc[:4], "and ") {
+		desc = desc[4:]
+	} else if len(desc) > 3 && strings.EqualFold(desc[:3], "or ") {
+		desc = desc[3:]
+	}
+
 	if s.whereSQL.Len() == 0 {
 		s.whereSQL.WriteString(" WHERE ")
 	} else {
@@ -53,6 +99,166 @@ func (s *Session) Where(desc string, args ...interface{}) *Session {
 	s.whereSQL.WriteString(desc)
 	s.whereArgs = append(s.whereArgs, args...)
 	return s
+}
+
+// And 是 Where 的别名，用于链式调用更自然
+func (s *Session) And(desc string, args ...interface{}) *Session {
+	return s.Where(desc, args...)
+}
+
+// OrderBy 设置排序
+func (s *Session) OrderBy(order string) *Session {
+	s.orderBySQL = order
+	return s
+}
+
+// Page 设置分页
+func (s *Session) Page(pageSize, pageNo int) *Session {
+	if pageNo < 1 {
+		pageNo = 1
+	}
+	s.limit = pageSize
+	s.offset = (pageNo - 1) * pageSize
+	return s
+}
+
+// Limit 设置 Limit
+func (s *Session) Limit(limit int) *Session {
+	s.limit = limit
+	return s
+}
+
+// Offset 设置 Offset
+func (s *Session) Offset(offset int) *Session {
+	s.offset = offset
+	return s
+}
+
+// buildSelectQuery 构建 SELECT 语句
+func (s *Session) buildSelectQuery(isCount bool) string {
+	var cols string
+	if isCount {
+		cols = "COUNT(*)"
+	} else if s.selectCols != "" {
+		cols = s.selectCols
+	} else {
+		cols = "*"
+	}
+
+	query := fmt.Sprintf("SELECT %s FROM %s", cols, s.tableName)
+	if s.joinSQL.Len() > 0 {
+		query += s.joinSQL.String()
+	}
+	if s.whereSQL.Len() > 0 {
+		query += s.whereSQL.String()
+	}
+	if !isCount {
+		if s.orderBySQL != "" {
+			query += " ORDER BY " + s.orderBySQL
+		}
+		if s.limit > 0 {
+			query += fmt.Sprintf(" LIMIT %d", s.limit)
+			if s.offset > 0 {
+				query += fmt.Sprintf(" OFFSET %d", s.offset)
+			}
+		}
+	}
+	return query
+}
+
+// Count 查询数量
+func (s *Session) Count() (int64, error) {
+	query := s.buildSelectQuery(true)
+	if GlobalConfig.Debug {
+		fmt.Printf("[ZDEM-ORM] SQL: %s | Args: %v\n", query, s.whereArgs)
+	}
+	var count int64
+	err := s.db.QueryRow(query, s.whereArgs...).Scan(&count)
+	if err != nil {
+		return 0, err
+	}
+	return count, nil
+}
+
+// ModelRows 执行查询并返回 *Rows 包装对象
+func (s *Session) ModelRows() (*Rows, error) {
+	query := s.buildSelectQuery(false)
+	if GlobalConfig.Debug {
+		fmt.Printf("[ZDEM-ORM] SQL: %s | Args: %v\n", query, s.whereArgs)
+	}
+	rows, err := s.db.Query(query, s.whereArgs...)
+	if err != nil {
+		return nil, err
+	}
+	return &Rows{rows: rows}, nil
+}
+
+// Rows 包装 sql.Rows，提供 Scan 方法
+type Rows struct {
+	rows *sql.Rows
+}
+
+// Next 包装 sql.Rows.Next
+func (r *Rows) Next() bool {
+	return r.rows.Next()
+}
+
+// Close 包装 sql.Rows.Close
+func (r *Rows) Close() error {
+	return r.rows.Close()
+}
+
+// Scan 将当前行扫描到结构体中
+func (r *Rows) Scan(dest interface{}) error {
+	destValue := reflect.Indirect(reflect.ValueOf(dest))
+	if destValue.Kind() != reflect.Struct {
+		return errors.New("dest must be a struct pointer")
+	}
+
+	columns, err := r.rows.Columns()
+	if err != nil {
+		return err
+	}
+
+	// 建立字段映射：column_name -> Field Value
+	fieldMap := make(map[string]reflect.Value)
+	for i := 0; i < destValue.NumField(); i++ {
+		field := destValue.Type().Field(i)
+
+		// 1. 尝试获取 db 标签 (用户需求)
+		tag := field.Tag.Get("db")
+		if tag != "" {
+			// db 标签可能包含选项，如 "id;autoincr"，只取第一部分
+			parts := strings.Split(tag, ";")
+			if len(parts) > 0 {
+				fieldMap[parts[0]] = destValue.Field(i)
+			}
+			continue
+		}
+
+		// 2. 尝试获取 zdem 标签 (框架原有)
+		tag = field.Tag.Get("zdem")
+		if tag != "" {
+			fieldMap[tag] = destValue.Field(i)
+			continue
+		}
+
+		// 3. 默认蛇形命名
+		fieldMap[toSnakeCase(field.Name)] = destValue.Field(i)
+	}
+
+	// 构造 Scan 参数
+	scanArgs := make([]interface{}, len(columns))
+	for i, col := range columns {
+		if val, ok := fieldMap[col]; ok {
+			scanArgs[i] = val.Addr().Interface()
+		} else {
+			var ignore interface{}
+			scanArgs[i] = &ignore
+		}
+	}
+
+	return r.rows.Scan(scanArgs...)
 }
 
 // Get 查询单条记录并填充到 dest (Model 传入的结构体)
@@ -67,11 +273,8 @@ func (s *Session) Get(dest ...interface{}) error {
 		return errors.New("model or dest cannot be nil")
 	}
 
-	query := "SELECT * FROM " + s.tableName + s.whereSQL.String()
-	if GlobalConfig.Debug {
-		fmt.Printf("[ZDEM-ORM] SQL: %s | Args: %v\n", query, s.whereArgs)
-	}
-	rows, err := s.db.Query(query, s.whereArgs...)
+	s.Limit(1)
+	rows, err := s.ModelRows()
 	if err != nil {
 		return err
 	}
@@ -81,36 +284,7 @@ func (s *Session) Get(dest ...interface{}) error {
 		return errors.New("record not found")
 	}
 
-	// 利用反射将 columns 映射到 struct fields
-	columns, _ := rows.Columns()
-	destValue := reflect.Indirect(reflect.ValueOf(target))
-
-	// 创建用于 Scan 的 slice
-	scanArgs := make([]interface{}, len(columns))
-	fieldMap := make(map[string]reflect.Value)
-
-	// 预先建立字段映射：db_column -> field_value
-	for i := 0; i < destValue.NumField(); i++ {
-		field := destValue.Type().Field(i)
-		// 优先使用 tag：`zdem:"column_name"`
-		fieldName := field.Tag.Get("zdem")
-		if fieldName == "" {
-			fieldName = toSnakeCase(field.Name)
-		}
-		fieldMap[fieldName] = destValue.Field(i)
-	}
-
-	for i, col := range columns {
-		if val, ok := fieldMap[col]; ok {
-			scanArgs[i] = val.Addr().Interface()
-		} else {
-			// 如果结构体没有这个字段，就 Scan 到一个空接口丢弃
-			var ignore interface{}
-			scanArgs[i] = &ignore
-		}
-	}
-
-	return rows.Scan(scanArgs...)
+	return rows.Scan(target)
 }
 
 // Find 查询多条记录
@@ -125,7 +299,6 @@ func (s *Session) Find(dest ...interface{}) error {
 	if destSlice.Kind() != reflect.Slice {
 		return errors.New("dest must be a slice")
 	}
-	// 获取切片元素的类型（例如 User）
 	elemType := destSlice.Type().Elem()
 
 	// 如果 Model 传的是 &[]User，表名推断可能不准，这里再次修正（如果是 Slice，取元素名）
@@ -138,66 +311,57 @@ func (s *Session) Find(dest ...interface{}) error {
 		s.tableName = toSnakeCase(baseType.Name()) + "s"
 	}
 
-	query := "SELECT * FROM " + s.tableName + s.whereSQL.String()
-	if GlobalConfig.Debug {
-		fmt.Printf("[ZDEM-ORM] SQL: %s | Args: %v\n", query, s.whereArgs)
-	}
-	rows, err := s.db.Query(query, s.whereArgs...)
+	rows, err := s.ModelRows()
 	if err != nil {
 		return err
 	}
 	defer rows.Close()
 
-	columns, _ := rows.Columns()
-
 	for rows.Next() {
-		// 创建一个新的元素实例：new(User)
 		elemPtr := reflect.New(elemType)
 		if elemType.Kind() != reflect.Ptr {
 			// 如果是 []User，elemPtr 是 *User
-			// 扫描逻辑需要 *User
-		}
-
-		elemVal := reflect.Indirect(elemPtr) // User 结构体值
-
-		scanArgs := make([]interface{}, len(columns))
-		fieldMap := make(map[string]reflect.Value)
-
-		// 映射字段
-		baseVal := elemVal
-		if baseVal.Kind() == reflect.Ptr {
-			baseVal = baseVal.Elem()
-		}
-
-		for i := 0; i < baseVal.NumField(); i++ {
-			field := baseVal.Type().Field(i)
-			fieldName := field.Tag.Get("zdem")
-			if fieldName == "" {
-				fieldName = toSnakeCase(field.Name)
-			}
-			fieldMap[fieldName] = baseVal.Field(i)
-		}
-
-		for i, col := range columns {
-			if val, ok := fieldMap[col]; ok {
-				scanArgs[i] = val.Addr().Interface()
-			} else {
-				var ignore interface{}
-				scanArgs[i] = &ignore
-			}
-		}
-
-		if err := rows.Scan(scanArgs...); err != nil {
-			return err
-		}
-
-		// 将新元素追加到切片
-		if elemType.Kind() == reflect.Ptr {
-			// [] *User
-			destSlice.Set(reflect.Append(destSlice, elemPtr))
+			// Scan 需要 *User
 		} else {
-			// [] User
-			destSlice.Set(reflect.Append(destSlice, elemVal))
+			// 如果是 []*User，elemPtr 是 **User，我们需要 *User
+			elemPtr = reflect.New(elemType.Elem())
+		}
+
+		// 统一获取 *User 进行 Scan
+		scanTarget := elemPtr
+		if scanTarget.Kind() == reflect.Ptr && scanTarget.Elem().Kind() == reflect.Ptr {
+			// 针对 []*User 的情况，Scan 需要的是 Struct 的指针
+			// 这里逻辑稍微复杂，为了简化，我们假设 scanTarget 最终都能拿到 Struct 指针
+			scanTarget = scanTarget.Elem() // 获取 *User
+		}
+
+		// 注意：reflect.New(Type) 返回的是 *Type
+		// 如果 Type 是 User，返回 *User。 Scan(*User) OK。
+		// 如果 Type 是 *User，返回 **User。 Scan(**User) 报错，Scan 需要 *Struct。
+
+		var valToScan interface{}
+		if elemType.Kind() == reflect.Ptr {
+			// elemType 是 *User
+			// elemPtr 是 **User
+			// 我们需要创建一个 User 实例，然后 Scan 到它
+			realElem := reflect.New(elemType.Elem()) // *User
+			valToScan = realElem.Interface()
+			elemPtr = realElem // 将 *User 赋值给 **User 所指向的值？不对
+			// 对于 []*User，我们需要 append *User
+			// Scan 接受 struct 指针
+
+			if err := rows.Scan(valToScan); err != nil {
+				return err
+			}
+			destSlice.Set(reflect.Append(destSlice, realElem))
+		} else {
+			// elemType 是 User
+			// elemPtr 是 *User
+			valToScan = elemPtr.Interface()
+			if err := rows.Scan(valToScan); err != nil {
+				return err
+			}
+			destSlice.Set(reflect.Append(destSlice, elemPtr.Elem()))
 		}
 	}
 	return nil
@@ -224,6 +388,12 @@ func (s *Session) Create() error {
 		}
 
 		columnName := field.Tag.Get("zdem")
+		if columnName == "" {
+			columnName = field.Tag.Get("db")
+			if columnName != "" {
+				columnName = strings.Split(columnName, ";")[0]
+			}
+		}
 		if columnName == "" {
 			columnName = toSnakeCase(field.Name)
 		}
@@ -282,6 +452,12 @@ func (s *Session) Update(data interface{}) error {
 				continue
 			}
 			columnName := field.Tag.Get("zdem")
+			if columnName == "" {
+				columnName = field.Tag.Get("db")
+				if columnName != "" {
+					columnName = strings.Split(columnName, ";")[0]
+				}
+			}
 			if columnName == "" {
 				columnName = toSnakeCase(field.Name)
 			}
