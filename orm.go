@@ -174,11 +174,13 @@ func (s *Session) logSQL(sql string, args []interface{}) {
 	}
 }
 
-// logSlowSQL 在执行后调用，检查耗时
-func (s *Session) logSlowSQL(sql string, args []interface{}, start time.Time) {
+// logSQLFinish 在执行后调用，记录耗时
+func (s *Session) logSQLFinish(sql string, args []interface{}, start time.Time) {
 	cost := time.Since(start)
 	if cost > 500*time.Millisecond {
 		fmt.Printf("\033[31m[ZDEM-SLOW-SQL] %v | SQL: %s | Args: %v\033[0m\n", cost, sql, args)
+	} else if GlobalConfig.Debug {
+		fmt.Printf("[ZDEM-ORM] Done | Cost: %v\n", cost)
 	}
 }
 
@@ -187,7 +189,7 @@ func (s *Session) Count() (int64, error) {
 	query := s.buildSelectQuery(true)
 	s.logSQL(query, s.whereArgs)
 	start := time.Now()
-	defer s.logSlowSQL(query, s.whereArgs, start)
+	defer s.logSQLFinish(query, s.whereArgs, start)
 
 	var count int64
 	err := s.db.QueryRow(query, s.whereArgs...).Scan(&count)
@@ -202,7 +204,7 @@ func (s *Session) ModelRows() (*Rows, error) {
 	query := s.buildSelectQuery(false)
 	s.logSQL(query, s.whereArgs)
 	start := time.Now()
-	defer s.logSlowSQL(query, s.whereArgs, start)
+	defer s.logSQLFinish(query, s.whereArgs, start)
 
 	rows, err := s.db.Query(query, s.whereArgs...)
 	if err != nil {
@@ -423,7 +425,7 @@ func (s *Session) Create() error {
 	sqlStr := fmt.Sprintf("INSERT INTO %s (%s) VALUES (%s)", s.tableName, strings.Join(cols, ", "), strings.Join(vars, ", "))
 	s.logSQL(sqlStr, args)
 	start := time.Now()
-	defer s.logSlowSQL(sqlStr, args, start)
+	defer s.logSQLFinish(sqlStr, args, start)
 
 	res, err := s.db.Exec(sqlStr, args...)
 	if err != nil {
@@ -490,7 +492,7 @@ func (s *Session) Update(data interface{}) error {
 	sqlStr := fmt.Sprintf("UPDATE %s SET %s%s", s.tableName, strings.Join(sets, ", "), s.whereSQL.String())
 	s.logSQL(sqlStr, args)
 	start := time.Now()
-	defer s.logSlowSQL(sqlStr, args, start)
+	defer s.logSQLFinish(sqlStr, args, start)
 
 	_, err := s.db.Exec(sqlStr, args...)
 	return err
@@ -501,7 +503,7 @@ func (s *Session) Delete() error {
 	sqlStr := fmt.Sprintf("DELETE FROM %s%s", s.tableName, s.whereSQL.String())
 	s.logSQL(sqlStr, s.whereArgs)
 	start := time.Now()
-	defer s.logSlowSQL(sqlStr, s.whereArgs, start)
+	defer s.logSQLFinish(sqlStr, s.whereArgs, start)
 
 	_, err := s.db.Exec(sqlStr, s.whereArgs...)
 	return err
