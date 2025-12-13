@@ -101,20 +101,22 @@ func (r *router) Doc() string {
     <meta charset="UTF-8">
     <title>ZDEM API Doc</title>
     <style>
-        body { font-family: sans-serif; padding: 20px; }
-        table { border-collapse: collapse; width: 100%; max-width: 800px; }
-        th, td { border: 1px solid #ddd; padding: 8px; text-align: left; }
-        th { background-color: #f2f2f2; }
-        .GET { color: green; font-weight: bold; }
-        .POST { color: blue; font-weight: bold; }
-        .PUT { color: orange; font-weight: bold; }
-        .DELETE { color: red; font-weight: bold; }
+        body { font-family: sans-serif; padding: 20px; background-color: #1e1e1e; color: #d4d4d4; }
+        h1 { color: #569cd6; }
+        table { border-collapse: collapse; width: 100%; max-width: 800px; margin-top: 20px; background-color: #252526; }
+        th, td { border: 1px solid #3c3c3c; padding: 12px; text-align: left; }
+        th { background-color: #333333; color: #d4d4d4; }
+        tr:hover { background-color: #2a2d2e; }
+        .GET { color: #4ec9b0; font-weight: bold; }
+        .POST { color: #569cd6; font-weight: bold; }
+        .PUT { color: #dcdcaa; font-weight: bold; }
+        .DELETE { color: #ce9178; font-weight: bold; }
     </style>
 </head>
 <body>
     <h1>ZDEM API Routes</h1>
     <table>
-        <tr><th>Method</th><th>Path</th></tr>`
+        <tr><th width="100">Method</th><th>Path</th></tr>`
 
 	for _, route := range routes {
 		parts := strings.SplitN(route, "-", 2)
