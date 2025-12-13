@@ -11,23 +11,35 @@ import (
 func Logger() HandlerFunc {
 	return func(c *Context) {
 		start := time.Now()
-		c.Next()
-		cost := time.Since(start)
 
-		// 基础日志
-		logStr := fmt.Sprintf("[ZDEM-HTTP] %s %s | %d | %s", c.Method, c.Path, c.StatusCode, cost)
-
-		// Debug 模式下打印参数
+		// 1. 请求进来时打印 (Before)
 		if GlobalConfig.Debug {
+			reqLog := fmt.Sprintf("[ZDEM-HTTP-IN] %s %s", c.Method, c.Path)
 			// 打印 Query 参数
 			if len(c.Req.URL.Query()) > 0 {
-				logStr += fmt.Sprintf("\n  Query: %v", c.Req.URL.Query())
+				reqLog += fmt.Sprintf(" | Query: %v", c.Req.URL.Query())
 			}
-			// 打印 JSON Body (如果已解析)
+			// 打印 Body 参数 (JSON)
+			// 注意：这里只能打印已经 Bind 过的 JSONBody，如果没有 Bind，Body 流只能读一次，不能在这里预读
 			if c.JSONBody != nil {
-				logStr += fmt.Sprintf("\n  Body: %v", c.JSONBody)
+				reqLog += fmt.Sprintf(" | Body: %v", c.JSONBody)
 			}
+			fmt.Println(reqLog)
 		}
+
+		c.Next()
+
+		// 2. 请求结束时打印 (After)
+		cost := time.Since(start)
+		logStr := fmt.Sprintf("[ZDEM-HTTP-OUT] %s %s | %d | %s", c.Method, c.Path, c.StatusCode, cost)
+
+		// 如果在处理过程中解析了 JSON，补打一下 Body (防止 In 阶段没打印出来)
+		if GlobalConfig.Debug && c.JSONBody != nil {
+			// 只有在 In 阶段没打印（当时可能为 nil）的时候才补打？
+			// 为了简单，Debug 模式下在 OUT 也带上 Body 信息往往更有用
+			logStr += fmt.Sprintf(" | Body: %v", c.JSONBody)
+		}
+
 		fmt.Println(logStr)
 	}
 }
