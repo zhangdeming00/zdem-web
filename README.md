@@ -330,6 +330,27 @@ func main() {
   users.DELETE("/:id", deleteUser)
   ```
 
+## 生产级特性 (Advanced Features)
+
+### 1. 全局异常捕获 (Recovery)
+内置 `Recovery` 中间件，自动捕获 Handler 中的 panic，防止服务崩溃，并返回 500 错误。
+```go
+// 默认已集成在框架中，也可手动添加
+r.Use(zdem.Recovery())
+```
+
+### 2. 慢查询报警 (Slow SQL)
+当 SQL 执行时间超过 **500ms** 时，控制台会输出红色高亮日志，帮助快速定位性能瓶颈。
+```text
+[ZDEM-SLOW-SQL] 502ms | SQL: SELECT * FROM huge_table | Args: []
+```
+
+### 3. 优雅停机 (Graceful Shutdown)
+支持平滑关闭服务。当接收到 `Ctrl+C` (SIGINT) 信号时，服务器会停止接收新请求，并等待当前请求处理完毕（最长等待 5 秒）后再退出。
+
+### 4. 路由可视化文档
+启动服务后，访问 `/doc` 路径，即可查看自动生成的 API 路由列表文档（HTML 表格形式）。
+
 ## 常见问题
 - 安装失败：设置 `GOPROXY=https://goproxy.cn,direct`；确保仓库带版本标签（如 `v0.1.1`）
 - MySQL 连接失败：检查 DSN、账号权限、数据库是否存在、网络连通
@@ -376,6 +397,5 @@ zdem.SetDebug(true)
    ```
 
 ## 扩展建议
-- 错误恢复中间件（Recover）：捕获 panic 返回 500
 - CORS 中间件：允许跨域访问
 - 配置文件：将 DSN 等配置抽离到环境或配置加载模块

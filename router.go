@@ -4,6 +4,7 @@ package zdem
 import (
 	"fmt"
 	"net/http"
+	"sort"
 	"strings"
 )
 
@@ -84,6 +85,45 @@ func (r *router) getRoute(method string, path string) (*node, map[string]string)
 	}
 
 	return nil, nil
+}
+
+// Doc 生成路由文档 HTML
+func (r *router) Doc() string {
+	var routes []string
+	for key := range r.handlers {
+		routes = append(routes, key)
+	}
+	sort.Strings(routes)
+
+	html := `<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <title>ZDEM API Doc</title>
+    <style>
+        body { font-family: sans-serif; padding: 20px; }
+        table { border-collapse: collapse; width: 100%; max-width: 800px; }
+        th, td { border: 1px solid #ddd; padding: 8px; text-align: left; }
+        th { background-color: #f2f2f2; }
+        .GET { color: green; font-weight: bold; }
+        .POST { color: blue; font-weight: bold; }
+        .PUT { color: orange; font-weight: bold; }
+        .DELETE { color: red; font-weight: bold; }
+    </style>
+</head>
+<body>
+    <h1>ZDEM API Routes</h1>
+    <table>
+        <tr><th>Method</th><th>Path</th></tr>`
+
+	for _, route := range routes {
+		parts := strings.SplitN(route, "-", 2)
+		method := parts[0]
+		path := parts[1]
+		html += fmt.Sprintf("<tr><td class='%s'>%s</td><td>%s</td></tr>", method, method, path)
+	}
+	html += "</table></body></html>"
+	return html
 }
 
 // handle 执行匹配到的路由处理器，否则返回 404

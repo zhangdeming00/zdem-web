@@ -45,6 +45,20 @@ func RequireQueryParams(params ...string) HandlerFunc {
 	}
 }
 
+// Recovery 捕获 Panic 避免服务崩溃
+func Recovery() HandlerFunc {
+	return func(c *Context) {
+		defer func() {
+			if err := recover(); err != nil {
+				// 打印堆栈信息，实际生产中应该记录到文件
+				fmt.Printf("[ZDEM-PANIC] %s | Error: %v\n", c.Path, err)
+				c.Json(http.StatusInternalServerError, H{"error": "Internal Server Error"})
+			}
+		}()
+		c.Next()
+	}
+}
+
 // RequireJSONFields 校验 JSON 请求体中必须的字段
 func RequireJSONFields(fields ...string) HandlerFunc {
 	return func(c *Context) {

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"reflect"
 	"strings"
+	"time"
 )
 
 // Session 负责链式调用构建 SQL
@@ -166,12 +167,28 @@ func (s *Session) buildSelectQuery(isCount bool) string {
 	return query
 }
 
+// logSQL 记录 SQL 执行日志，如果执行超过 500ms 则标记为慢查询
+func (s *Session) logSQL(sql string, args []interface{}) {
+	if GlobalConfig.Debug {
+		fmt.Printf("[ZDEM-ORM] SQL: %s | Args: %v\n", sql, args)
+	}
+}
+
+// logSlowSQL 在执行后调用，检查耗时
+func (s *Session) logSlowSQL(sql string, args []interface{}, start time.Time) {
+	cost := time.Since(start)
+	if cost > 500*time.Millisecond {
+		fmt.Printf("\033[31m[ZDEM-SLOW-SQL] %v | SQL: %s | Args: %v\033[0m\n", cost, sql, args)
+	}
+}
+
 // Count 查询数量
 func (s *Session) Count() (int64, error) {
 	query := s.buildSelectQuery(true)
-	if GlobalConfig.Debug {
-		fmt.Printf("[ZDEM-ORM] SQL: %s | Args: %v\n", query, s.whereArgs)
-	}
+	s.logSQL(query, s.whereArgs)
+	start := time.Now()
+	defer s.logSlowSQL(query, s.whereArgs, start)
+
 	var count int64
 	err := s.db.QueryRow(query, s.whereArgs...).Scan(&count)
 	if err != nil {
@@ -183,9 +200,10 @@ func (s *Session) Count() (int64, error) {
 // ModelRows 执行查询并返回 *Rows 包装对象
 func (s *Session) ModelRows() (*Rows, error) {
 	query := s.buildSelectQuery(false)
-	if GlobalConfig.Debug {
-		fmt.Printf("[ZDEM-ORM] SQL: %s | Args: %v\n", query, s.whereArgs)
-	}
+	s.logSQL(query, s.whereArgs)
+	start := time.Now()
+	defer s.logSlowSQL(query, s.whereArgs, start)
+
 	rows, err := s.db.Query(query, s.whereArgs...)
 	if err != nil {
 		return nil, err
@@ -403,9 +421,10 @@ func (s *Session) Create() error {
 	}
 
 	sqlStr := fmt.Sprintf("INSERT INTO %s (%s) VALUES (%s)", s.tableName, strings.Join(cols, ", "), strings.Join(vars, ", "))
-	if GlobalConfig.Debug {
-		fmt.Printf("[ZDEM-ORM] SQL: %s | Args: %v\n", sqlStr, args)
-	}
+	s.logSQL(sqlStr, args)
+	start := time.Now()
+	defer s.logSlowSQL(sqlStr, args, start)
+
 	res, err := s.db.Exec(sqlStr, args...)
 	if err != nil {
 		return err
@@ -469,9 +488,10 @@ func (s *Session) Update(data interface{}) error {
 	args = append(args, s.whereArgs...) // 追加 Where 参数
 
 	sqlStr := fmt.Sprintf("UPDATE %s SET %s%s", s.tableName, strings.Join(sets, ", "), s.whereSQL.String())
-	if GlobalConfig.Debug {
-		fmt.Printf("[ZDEM-ORM] SQL: %s | Args: %v\n", sqlStr, args)
-	}
+	s.logSQL(sqlStr, args)
+	start := time.Now()
+	defer s.logSlowSQL(sqlStr, args, start)
+
 	_, err := s.db.Exec(sqlStr, args...)
 	return err
 }
@@ -479,9 +499,10 @@ func (s *Session) Update(data interface{}) error {
 // Delete 删除数据
 func (s *Session) Delete() error {
 	sqlStr := fmt.Sprintf("DELETE FROM %s%s", s.tableName, s.whereSQL.String())
-	if GlobalConfig.Debug {
-		fmt.Printf("[ZDEM-ORM] SQL: %s | Args: %v\n", sqlStr, s.whereArgs)
-	}
+	s.logSQL(sqlStr, s.whereArgs)
+	start := time.Now()
+	defer s.logSlowSQL(sqlStr, s.whereArgs, start)
+
 	_, err := s.db.Exec(sqlStr, s.whereArgs...)
 	return err
 }

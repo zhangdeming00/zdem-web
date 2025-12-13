@@ -16,3 +16,9 @@
 
 # Vendor (if used)
 vendor/
+
+# Docs
+CODE_ANALYSIS.md
+FRAMEWORK_DESIGN.md
+MIDDLEWARE_EXPLAINED.md
+SOURCE_READING_GUIDE.md
