@@ -61,8 +61,7 @@ func (engine *Engine) Use(mw ...HandlerFunc) {
 func (engine *Engine) Run(addr string) (err error) {
 	// 自动注册文档路由
 	engine.GET("/doc", func(c *Context) {
-		c.SetHeader("Content-Type", "text/html; charset=utf-8")
-		c.String(200, engine.router.Doc())
+		c.HTML(200, engine.router.Doc())
 	})
 
 	server := &http.Server{

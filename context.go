@@ -65,6 +65,13 @@ func (c *Context) String(code int, format string, values ...interface{}) {
 	c.Writer.Write([]byte(fmt.Sprintf(format, values...)))
 }
 
+// HTML 以 HTML 形式响应
+func (c *Context) HTML(code int, html string) {
+	c.SetHeader("Content-Type", "text/html; charset=utf-8")
+	c.Status(code)
+	c.Writer.Write([]byte(html))
+}
+
 // Json 以 JSON 形式响应（自动序列化）
 func (c *Context) Json(code int, obj interface{}) {
 	c.SetHeader("Content-Type", "application/json")
