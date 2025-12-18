@@ -76,6 +76,12 @@ func (c *Context) HTML(code int, html string) {
 func (c *Context) Json(code int, obj interface{}) {
 	c.SetHeader("Content-Type", "application/json")
 	c.Status(code)
+
+	// 特殊处理 error 类型，避免直接序列化为空对象 {}
+	if err, ok := obj.(error); ok {
+		obj = H{"error": err.Error()}
+	}
+
 	encoder := json.NewEncoder(c.Writer)
 	err := encoder.Encode(obj)
 	if err != nil {

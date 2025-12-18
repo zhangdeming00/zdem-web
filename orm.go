@@ -170,7 +170,11 @@ func (s *Session) buildSelectQuery(isCount bool) string {
 // logSQL 记录 SQL 执行日志，如果执行超过 500ms 则标记为慢查询
 func (s *Session) logSQL(sql string, args []interface{}) {
 	if GlobalConfig.Debug {
-		fmt.Printf("[ZDEM-ORM] SQL: %s | Args: %v\n", sql, args)
+		// Info("[ZDEM-ORM] SQL: %s | Args: %v", sql, args)
+		// 使用内部方法跳过 Caller 显示，避免暴露 orm.go
+		if msg := DefaultLogger.formatLog(INFO, -1, "[ZDEM-ORM] SQL: %s | Args: %v", sql, args); msg != "" {
+			DefaultLogger.logger.Println(msg)
+		}
 	}
 }
 
@@ -178,9 +182,15 @@ func (s *Session) logSQL(sql string, args []interface{}) {
 func (s *Session) logSQLFinish(sql string, args []interface{}, start time.Time) {
 	cost := time.Since(start)
 	if cost > 500*time.Millisecond {
-		fmt.Printf("\033[31m[ZDEM-SLOW-SQL] %v | SQL: %s | Args: %v\033[0m\n", cost, sql, args)
+		// Error("[ZDEM-SLOW-SQL] %v | SQL: %s | Args: %v", cost, sql, args)
+		if msg := DefaultLogger.formatLog(ERROR, -1, "[ZDEM-SLOW-SQL] %v | SQL: %s | Args: %v", cost, sql, args); msg != "" {
+			DefaultLogger.logger.Println(msg)
+		}
 	} else if GlobalConfig.Debug {
-		fmt.Printf("[ZDEM-ORM] Done | Cost: %v\n", cost)
+		// Info("[ZDEM-ORM] Done | Cost: %v", cost)
+		if msg := DefaultLogger.formatLog(INFO, -1, "[ZDEM-ORM] Done | Cost: %v", cost); msg != "" {
+			DefaultLogger.logger.Println(msg)
+		}
 	}
 }
 

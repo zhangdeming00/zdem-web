@@ -29,6 +29,13 @@ func New() *Engine {
 	}
 }
 
+// Default 创建一个带有默认中间件 (Logger, Recovery) 的 Engine 实例
+func Default() *Engine {
+	engine := New()
+	engine.Use(Logger(), Recovery())
+	return engine
+}
+
 // addRoute 注册路由，同时把路由级中间件与全局中间件串联
 func (engine *Engine) addRoute(method string, pattern string, handlers ...HandlerFunc) {
 	wrapper := func(c *Context) {

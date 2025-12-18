@@ -49,6 +49,7 @@ func main() {
 - [请求上下文 (Context)](#请求上下文-context)
 - [ORM 数据库操作](#数据库与-orm-重点)
 - [事务管理](#5-事务控制-transaction)
+- [日志系统](#日志系统-logging)
 - [调试模式](#调试模式-debug)
 
 ---
@@ -281,37 +282,56 @@ for rows.Next() {
 }
 ```
 
+## 日志系统 (Logging)
+zdem 提供了一个全局的日志模块，支持分级日志、颜色高亮、调用位置记录和时间戳。
+
+```go
+// 1. 设置运行模式（推荐）
+// DebugMode: 开启详细日志，级别 DEBUG
+// ReleaseMode: 仅记录关键信息，级别 INFO
+zdem.SetMode(zdem.DebugMode)
+
+// 2. 使用日志方法
+zdem.Debug("This is a debug message: %v", data)
+zdem.Info("Server started at port %s", port)
+zdem.Warn("Potential issue detected")
+zdem.Error("Database connection failed: %v", err)
+
+// 3. 统计方法耗时
+func myFunc() {
+    defer zdem.TimeCost("myFunc")() // 自动计算并打印耗时
+    // ...
+}
+```
+
+日志输出示例：
+```text
+2025/12/18 16:00:00 [I] main.go:25 Server started at port 8080
+2025/12/18 16:00:05 [E] db.go:102 Database connection failed: connection refused
+```
+
 
 ## 最小使用示例
 ```go
 package main
 
 import (
-  "net/http"
   "gitee.com/zhang-deming-666/zdem"
 )
 
 func main() {
-  r := zdem.New()
-  r.Use(zdem.Logger())
+  // 1. 设置开发模式
+  zdem.SetMode(zdem.DebugMode)
+
+  // 2. 使用 Default 初始化 (自动包含 Logger, Recovery 中间件)
+  r := zdem.Default()
 
   dsn := "user:pass@tcp(127.0.0.1:3306)/mydb?parseTime=true&charset=utf8mb4&loc=Local"
   if err := zdem.InitMySQL(dsn); err != nil { panic(err) }
 
   api := r.Group("/api")
-  users := api.Group("/users")
-
-  users.GET("/", func(c *zdem.Context) {
-    rows, err := zdem.GlobalDB.Query("SELECT id,name,email FROM users ORDER BY id DESC")
-    if err != nil { c.Json(500, zdem.H{"error": err.Error()}); return }
-    defer rows.Close()
-    var list []zdem.H
-    for rows.Next() {
-      var id int; var name, email string
-      if err := rows.Scan(&id,&name,&email); err != nil { c.Json(500, zdem.H{"error": err.Error()}); return }
-      list = append(list, zdem.H{"id": id, "name": name, "email": email})
-    }
-    c.Json(200, zdem.H{"data": list})
+  api.GET("/ping", func(c *zdem.Context) {
+      c.Json(200, zdem.H{"message": "pong"})
   })
 
   if err := r.Run(":9111"); err != nil { panic(err) }

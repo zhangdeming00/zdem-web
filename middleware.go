@@ -20,11 +20,13 @@ func Logger() HandlerFunc {
 				reqLog += fmt.Sprintf(" | Query: %v", c.Req.URL.Query())
 			}
 			// 打印 Body 参数 (JSON)
-			// 注意：这里只能打印已经 Bind 过的 JSONBody，如果没有 Bind，Body 流只能读一次，不能在这里预读
 			if c.JSONBody != nil {
 				reqLog += fmt.Sprintf(" | Body: %v", c.JSONBody)
 			}
-			fmt.Println(reqLog)
+			// 使用内部方法跳过 Caller 显示，避免暴露 middleware.go
+			if msg := DefaultLogger.formatLog(INFO, -1, "%s", reqLog); msg != "" {
+				DefaultLogger.logger.Println(msg)
+			}
 		}
 
 		c.Next()
@@ -33,14 +35,15 @@ func Logger() HandlerFunc {
 		cost := time.Since(start)
 		logStr := fmt.Sprintf("[ZDEM-HTTP-OUT] %s %s | %d | %s", c.Method, c.Path, c.StatusCode, cost)
 
-		// 如果在处理过程中解析了 JSON，补打一下 Body (防止 In 阶段没打印出来)
+		// 如果在处理过程中解析了 JSON，补打一下 Body
 		if GlobalConfig.Debug && c.JSONBody != nil {
-			// 只有在 In 阶段没打印（当时可能为 nil）的时候才补打？
-			// 为了简单，Debug 模式下在 OUT 也带上 Body 信息往往更有用
 			logStr += fmt.Sprintf(" | Body: %v", c.JSONBody)
 		}
 
-		fmt.Println(logStr)
+		// 使用内部方法跳过 Caller 显示，避免暴露 middleware.go
+		if msg := DefaultLogger.formatLog(INFO, -1, "%s", logStr); msg != "" {
+			DefaultLogger.logger.Println(msg)
+		}
 	}
 }
 
