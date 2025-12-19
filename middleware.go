@@ -60,20 +60,6 @@ func RequireQueryParams(params ...string) HandlerFunc {
 	}
 }
 
-// Recovery 捕获 Panic 避免服务崩溃
-func Recovery() HandlerFunc {
-	return func(c *Context) {
-		defer func() {
-			if err := recover(); err != nil {
-				// 打印堆栈信息，实际生产中应该记录到文件
-				fmt.Printf("[ZDEM-PANIC] %s | Error: %v\n", c.Path, err)
-				c.Json(http.StatusInternalServerError, H{"error": "Internal Server Error"})
-			}
-		}()
-		c.Next()
-	}
-}
-
 // RequireJSONFields 校验 JSON 请求体中必须的字段
 func RequireJSONFields(fields ...string) HandlerFunc {
 	return func(c *Context) {
@@ -88,6 +74,43 @@ func RequireJSONFields(fields ...string) HandlerFunc {
 				return
 			}
 		}
+		c.Next()
+	}
+}
+
+// Recovery 捕获 Panic 避免服务崩溃
+func Recovery() HandlerFunc {
+	return func(c *Context) {
+		defer func() {
+			if err := recover(); err != nil {
+				// 打印堆栈信息，实际生产中应该记录到文件
+				fmt.Printf("[ZDEM-PANIC] %s | Error: %v\n", c.Path, err)
+				c.Json(http.StatusInternalServerError, H{"error": "Internal Server Error"})
+			}
+		}()
+		c.Next()
+	}
+}
+
+// CORS 跨域中间件
+func CORS() HandlerFunc {
+	return func(c *Context) {
+		origin := c.Req.Header.Get("Origin")
+		if origin == "" {
+			origin = "*"
+		}
+
+		c.SetHeader("Access-Control-Allow-Origin", origin)
+		c.SetHeader("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS, PATCH")
+		c.SetHeader("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Requested-With")
+		c.SetHeader("Access-Control-Allow-Credentials", "true")
+		c.SetHeader("Access-Control-Max-Age", "86400")
+
+		if c.Method == "OPTIONS" {
+			c.Status(http.StatusOK)
+			return // 中止后续处理
+		}
+
 		c.Next()
 	}
 }

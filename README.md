@@ -86,11 +86,40 @@ func main() {
 
 ### 中间件
 - 全局中间件：`r.Use(mw...)`（`zdem/zdem.go:64`）
-- 示例（日志、参数与 JSON 字段校验）：`zdem/middleware.go:10`、`zdem/middleware.go:20`、`zdem/middleware.go:33`
+- 示例（日志、CORS、参数与 JSON 字段校验）：`zdem/middleware.go:10`、`zdem/middleware.go:20`、`zdem/middleware.go:33`
   ```go
   r.Use(zdem.Logger())
+  r.Use(zdem.CORS()) // 开启跨域支持
   r.POST("/api/users", zdem.RequireJSONFields("name", "email"), createUser)
   ```
+
+### 自定义中间件 (Advanced)
+如果你需要编写自己的中间件（如鉴权、统计等），请遵循以下模板：
+
+```go
+// MyMiddleware 自定义中间件模板
+func MyMiddleware() zdem.HandlerFunc {
+    return func(c *zdem.Context) {
+        // --- 1. 前置逻辑 (Request 前) ---
+        // 例如：检查 Token
+        token := c.Req.Header.Get("Authorization")
+        if token == "" {
+            c.Json(401, zdem.H{"error": "Unauthorized"})
+            return // 🚫 拦截请求，不再往下执行
+        }
+
+        // --- 2. 传递给下一个中间件/处理器 ---
+        c.Next()
+
+        // --- 3. 后置逻辑 (Response 后) ---
+        // 例如：记录耗时
+        // cost := time.Since(start)
+    }
+}
+
+// 使用
+r.Use(MyMiddleware())
+```
 
 ### 请求上下文（Context）
 - 入口：`Engine.ServeHTTP` 将路由匹配结果写入 `Context` 并触发处理链 `zdem/zdem.go:79`
