@@ -96,18 +96,27 @@ func Recovery() HandlerFunc {
 func CORS() HandlerFunc {
 	return func(c *Context) {
 		origin := c.Req.Header.Get("Origin")
+		// 如果没有 Origin 头，说明不是跨域请求，或者可以默认为 *
 		if origin == "" {
-			origin = "*"
 		}
 
-		c.SetHeader("Access-Control-Allow-Origin", origin)
-		c.SetHeader("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS, PATCH")
-		c.SetHeader("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Requested-With")
-		c.SetHeader("Access-Control-Allow-Credentials", "true")
-		c.SetHeader("Access-Control-Max-Age", "86400")
+		if origin != "" {
+			c.SetHeader("Access-Control-Allow-Origin", origin)
+			c.SetHeader("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS, PATCH")
+			// 允许前端请求的所有 Header
+			if headers := c.Req.Header.Get("Access-Control-Request-Headers"); headers != "" {
+				c.SetHeader("Access-Control-Allow-Headers", headers)
+			} else {
+				c.SetHeader("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Requested-With, X-Token")
+			}
+			c.SetHeader("Access-Control-Allow-Credentials", "true")
+			c.SetHeader("Access-Control-Max-Age", "86400")
+		}
 
 		if c.Method == "OPTIONS" {
-			c.Status(http.StatusOK)
+			// OPTIONS 请求必须返回 204 No Content 或者 200 OK
+			// 并且必须包含上述 Header
+			c.Status(http.StatusNoContent)
 			return // 中止后续处理
 		}
 

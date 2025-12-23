@@ -36,10 +36,15 @@ func Default() *Engine {
 	return engine
 }
 
-// addRoute 注册路由，同时把路由级中间件与全局中间件串联
+// addRoute 注册路由
 func (engine *Engine) addRoute(method string, pattern string, handlers ...HandlerFunc) {
 	wrapper := func(c *Context) {
-		c.handlers = append(engine.middlewares, handlers...)
+		// 之前是：c.handlers = append(engine.middlewares, handlers...)
+		// 这会导致 c.handlers 被重置，忽略了 ServeHTTP 中设置的最新中间件
+
+		// 现在改为：直接将 handlers 追加到 c.handlers 后面
+		// 这样 c.handlers 就会是 [ServeHTTP设置的全局中间件] + [路由级handlers]
+		c.handlers = append(c.handlers, handlers...)
 		c.Next()
 	}
 	engine.router.addRoute(method, pattern, wrapper)
@@ -103,28 +108,55 @@ func (engine *Engine) Run(addr string) (err error) {
 
 func (engine *Engine) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 	c := NewContext(w, req)
+
+	// 即使没有匹配到路由，也要执行全局中间件（例如 Logger 和 CORS）
+	// 因为 CORS 处理 OPTIONS 请求是在中间件里做的，如果这里直接 404，CORS 就会失效
+
+	// 构造一个临时的 handlers 链，用于存放全局中间件
+	// 注意：这里我们重新构建中间件链，而不是使用注册路由时的快照
+	// 这样可以确保最新的中间件（如 CORS）生效
+	c.handlers = make([]HandlerFunc, 0, len(engine.middlewares)+1)
+	c.handlers = append(c.handlers, engine.middlewares...)
+
 	n, params := engine.router.getRoute(c.Method, c.Path)
 	if n != nil {
 		c.Params = params
 		key := c.Method + "-" + n.pattern
+
 		handler := engine.router.handlers[key]
 		handler(c)
-		return
+	} else {
+		// 404 情况
+		c.handlers = append(c.handlers, func(c *Context) {
+			c.String(http.StatusNotFound, "404 NOT FOUND: %s\n", c.Path)
+		})
+		c.Next()
 	}
-	c.String(http.StatusNotFound, "404 NOT FOUND: %s\n", c.Path)
 }
 
 type RouterGroup struct {
-	prefix string
-	engine *Engine
+	prefix      string
+	engine      *Engine
+	middlewares []HandlerFunc // 支持分组中间件
 }
 
 func (engine *Engine) Group(prefix string) *RouterGroup {
-	return &RouterGroup{prefix: prefix, engine: engine}
+	return &RouterGroup{
+		prefix: prefix,
+		engine: engine,
+	}
 }
 
 func (g *RouterGroup) Group(prefix string) *RouterGroup {
-	return &RouterGroup{prefix: joinPath(g.prefix, prefix), engine: g.engine}
+	return &RouterGroup{
+		prefix:      joinPath(g.prefix, prefix),
+		engine:      g.engine,
+		middlewares: g.middlewares, // 继承父分组的中间件
+	}
+}
+
+func (g *RouterGroup) Use(middlewares ...HandlerFunc) {
+	g.middlewares = append(g.middlewares, middlewares...)
 }
 
 func joinPath(a, b string) string {
