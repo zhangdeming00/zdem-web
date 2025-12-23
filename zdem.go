@@ -155,6 +155,7 @@ func (g *RouterGroup) Group(prefix string) *RouterGroup {
 	}
 }
 
+// Use 添加分组中间件
 func (g *RouterGroup) Use(middlewares ...HandlerFunc) {
 	g.middlewares = append(g.middlewares, middlewares...)
 }
@@ -179,7 +180,9 @@ func joinPath(a, b string) string {
 }
 
 func (g *RouterGroup) addRoute(method string, pattern string, handlers ...HandlerFunc) {
-	g.engine.addRoute(method, joinPath(g.prefix, pattern), handlers...)
+	// 将分组中间件 + 路由Handler 组合起来
+	finalHandlers := append(g.middlewares, handlers...)
+	g.engine.addRoute(method, joinPath(g.prefix, pattern), finalHandlers...)
 }
 
 func (g *RouterGroup) GET(pattern string, handlers ...HandlerFunc) {
